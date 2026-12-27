@@ -6,6 +6,9 @@ export const W = 1280;
 export const H = 800;
 export const WATER_Y = 438;
 export const DOCK_X = 268;
+export const REDUCED_MOTION =
+  typeof matchMedia !== "undefined" &&
+  matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function mulberry(seed) {
   let a = seed >>> 0;
@@ -215,7 +218,8 @@ function drawDockAndAngler(ctx, g, t) {
   return tip;
 }
 
-export function drawScene(ctx, g, t) {
+export function drawScene(ctx, g, tRaw) {
+  const t = REDUCED_MOTION ? 12 : tRaw; // frozen light, still fully playable
   const spot = g.spotDef;
   // sky
   const sky = ctx.createLinearGradient(0, 0, 0, WATER_Y);
@@ -256,12 +260,40 @@ export function drawScene(ctx, g, t) {
   ridge(ctx, WATER_Y - 96, 120, 17, spot.hillsFar);
   ridge(ctx, WATER_Y - 34, 74, 29, spot.hills);
   PINES.forEach((p) => pine(ctx, p.x, WATER_Y + 2, p.h, p.w, "rgba(18,20,48,.9)"));
+  // slow mist bands hugging the far shore
+  for (let i = 0; i < 3; i++) {
+    const mx = ((t * (7 + i * 4) + i * 430) % (W + 520)) - 260;
+    const mist = ctx.createRadialGradient(mx, WATER_Y - 16 - i * 15, 8, mx, WATER_Y - 16 - i * 15, 260);
+    mist.addColorStop(0, "rgba(255,232,205,.13)");
+    mist.addColorStop(1, "rgba(255,232,205,0)");
+    ctx.fillStyle = mist;
+    ctx.fillRect(mx - 270, WATER_Y - 90 - i * 15, 540, 110);
+  }
+  // a rare shooting star (deterministic cycle, no state needed)
+  const starCycle = (t % 17) / 17;
+  if (starCycle < 0.045 && g.spot === 2) {
+    const u = starCycle / 0.045, sx = 180 + u * 520, sy = 52 + u * 130;
+    const tail = ctx.createLinearGradient(sx, sy, sx - 110, sy - 42);
+    tail.addColorStop(0, "rgba(255,255,240,.95)");
+    tail.addColorStop(1, "rgba(255,255,240,0)");
+    ctx.strokeStyle = tail; ctx.lineWidth = 2.6; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx - 110, sy - 42); ctx.stroke();
+    ctx.lineCap = "butt";
+  }
 
   // water body (cutaway)
   const water = ctx.createLinearGradient(0, WATER_Y, 0, H);
   spot.water.forEach((c, i) => water.addColorStop(i / (spot.water.length - 1), c));
   ctx.fillStyle = water;
   ctx.fillRect(0, WATER_Y, W, H - WATER_Y);
+  // depth zones: shallows / mid-water / deep, tinted so aim reads at a glance
+  [["rgba(140,230,190,.055)", 330, 650], ["rgba(110,180,255,.05)", 650, 930],
+   ["rgba(170,120,255,.065)", 930, W]].forEach(([c, x0, x1]) => {
+    ctx.fillStyle = c; ctx.fillRect(x0, WATER_Y, x1 - x0, H - WATER_Y);
+  });
+  ctx.strokeStyle = "rgba(220,245,255,.14)"; ctx.lineWidth = 1.4; ctx.setLineDash([4, 8]);
+  [650, 930].forEach((x) => { ctx.beginPath(); ctx.moveTo(x, WATER_Y + 6); ctx.lineTo(x, H - 30); ctx.stroke(); });
+  ctx.setLineDash([]);
   // light rays under the surface
   ctx.fillStyle = "rgba(255,220,160,.07)";
   for (let i = 0; i < 6; i++) {
@@ -300,6 +332,14 @@ export function drawScene(ctx, g, t) {
       ctx.stroke();
     }
   });
+  // caustic shimmer crawling over the lake bed
+  ctx.strokeStyle = "rgba(190,240,255,.13)"; ctx.lineWidth = 2;
+  for (let i = 0; i < 9; i++) {
+    const cx = 400 + i * 98 + Math.sin(t * 0.9 + i * 1.9) * 22;
+    ctx.beginPath();
+    ctx.ellipse(cx, H - 34 - (i % 3) * 12, 30 + Math.sin(t * 1.7 + i) * 8, 5.5, 0, 0, 6.29);
+    ctx.stroke();
+  }
   // ambient fish drifting in the cutaway
   g.ambient.forEach((f) => {
     ctx.save();
@@ -334,6 +374,11 @@ export function drawScene(ctx, g, t) {
     ctx.setLineDash([]);
     ctx.strokeStyle = "rgba(255,217,122,.9)"; ctx.lineWidth = 2.6;
     ctx.beginPath(); ctx.ellipse(target.x, WATER_Y + 4, 30, 8, 0, 0, 6.29); ctx.stroke();
+    const pulse = REDUCED_MOTION ? 0.5 : (t * 1.4) % 1;
+    ctx.strokeStyle = `rgba(255,217,122,${(0.65 * (1 - pulse)).toFixed(3)})`;
+    ctx.beginPath(); ctx.ellipse(target.x, WATER_Y + 4, 30 + pulse * 34, 8 + pulse * 10, 0, 0, 6.29); ctx.stroke();
+    ctx.fillStyle = "rgba(255,240,210,.95)";
+    ctx.beginPath(); ctx.arc(target.x, WATER_Y + 2, 3.4, 0, 6.29); ctx.fill();
     ctx.fillStyle = "#ffd97a";
     ctx.font = "700 15px Georgia, serif"; ctx.textAlign = "center";
     ctx.fillText(target.zone, target.x, WATER_Y + 34);
@@ -361,6 +406,11 @@ export function drawScene(ctx, g, t) {
     ctx.fillStyle = "#ffd97a";
     ctx.fillRect(x - 1.6, y - 26, 3.2, 13);
     ctx.beginPath(); ctx.arc(x, y - 28, 4.4, 0, 6.29); ctx.fill();
+    const bobGlow = ctx.createRadialGradient(x, y - 10, 2, x, y - 10, g.mode === "bite" ? 64 : 34);
+    bobGlow.addColorStop(0, g.mode === "bite" ? "rgba(255,224,102,.55)" : "rgba(255,217,122,.28)");
+    bobGlow.addColorStop(1, "rgba(255,217,122,0)");
+    ctx.fillStyle = bobGlow;
+    ctx.fillRect(x - 70, y - 80, 140, 140);
     if (g.mode === "bite") {
       ctx.fillStyle = "#ffe066";
       ctx.font = "900 52px Georgia, serif"; ctx.textAlign = "center";
@@ -376,6 +426,12 @@ export function drawScene(ctx, g, t) {
   // the hooked fish, fighting in the cutaway (leaping when it surges)
   if (g.hooked) {
     const f = g.hooked;
+    const haloR = f.len * 0.85;
+    const fishGlow = ctx.createRadialGradient(f.x, f.y, 6, f.x, f.y, haloR);
+    fishGlow.addColorStop(0, f.shiny ? "rgba(255,224,102,.4)" : "rgba(160,220,255,.22)");
+    fishGlow.addColorStop(1, "rgba(160,220,255,0)");
+    ctx.fillStyle = fishGlow;
+    ctx.fillRect(f.x - haloR, f.y - haloR, haloR * 2, haloR * 2);
     ctx.save();
     ctx.translate(f.x, f.y);
     ctx.scale(-1, 1); // faces the dock
@@ -403,11 +459,45 @@ export function drawScene(ctx, g, t) {
     ctx.fillStyle = `rgba(255,230,140,${a.toFixed(3)})`;
     ctx.beginPath(); ctx.arc(x, y, 2.4, 0, 6.29); ctx.fill();
   });
-  // splash particles
+  // splash + sparkle particles (colour/shape set by the spawner)
   g.particles.forEach((p) => {
-    ctx.fillStyle = `rgba(230,248,255,${Math.max(0, 1 - p.age / p.life).toFixed(3)})`;
-    ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.29); ctx.fill();
+    const a = Math.max(0, 1 - p.age / p.life);
+    ctx.globalAlpha = a;
+    ctx.fillStyle = p.color || "#e6f8ff";
+    if (p.shape === "star") {
+      const s = p.r * (1.6 + Math.sin(t * 18 + p.x) * 0.5);
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y - s); ctx.quadraticCurveTo(p.x, p.y, p.x + s, p.y);
+      ctx.quadraticCurveTo(p.x, p.y, p.x, p.y + s); ctx.quadraticCurveTo(p.x, p.y, p.x - s, p.y);
+      ctx.quadraticCurveTo(p.x, p.y, p.x, p.y - s); ctx.fill();
+    } else {
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.29); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
   });
+  // floating reward text (+coins, species) rising from the water
+  (g.floaters || []).forEach((f) => {
+    const u = f.age / f.life;
+    ctx.globalAlpha = Math.max(0, 1 - u * u);
+    ctx.font = `900 ${f.size || 26}px Georgia, serif`;
+    ctx.textAlign = "center";
+    ctx.lineWidth = 5; ctx.strokeStyle = "rgba(13,15,40,.85)";
+    const fy = f.y - u * 74;
+    ctx.strokeText(f.text, f.x, fy);
+    ctx.fillStyle = f.color || "#ffd97a";
+    ctx.fillText(f.text, f.x, fy);
+    ctx.globalAlpha = 1;
+  });
+  // vignette seats the scene; it reddens as line tension nears the snap
+  const danger = g.mode === "reeling" && g.hooked
+    ? Math.max(0, g.tension / g.tensionCap - 0.72) / 0.28 : 0;
+  const vig = ctx.createRadialGradient(W / 2, H / 2, H * 0.42, W / 2, H / 2, H * 0.95);
+  vig.addColorStop(0, "rgba(8,8,28,0)");
+  vig.addColorStop(1, danger > 0
+    ? `rgba(120,18,18,${(0.34 + danger * 0.3 * (0.7 + 0.3 * Math.sin(t * 9))).toFixed(3)})`
+    : "rgba(8,8,28,.34)");
+  ctx.fillStyle = vig;
+  ctx.fillRect(0, 0, W, H);
   // power meter while charging
   if (g.mode === "charging") meter(ctx, 430, 706, 420, g.power / 100,
     ["#8fe3a8", "#ffd97a", "#ff8a5e"], "CAST POWER — release to throw");
@@ -441,7 +531,13 @@ function meter(ctx, x, y, w, frac, colours, label) {
   roundRect(ctx, x, y, w, 17, 8); ctx.fill();
   ctx.fillStyle = grad;
   if (frac > 0.01) { roundRect(ctx, x, y, w * Math.min(1, frac), 17, 8); ctx.fill(); }
-  ctx.strokeStyle = "rgba(255,255,255,.5)"; ctx.lineWidth = 1.4;
+  ctx.fillStyle = "rgba(255,255,255,.35)"; // glass shine
+  if (frac > 0.02) { roundRect(ctx, x + 3, y + 2.5, Math.max(0, w * Math.min(1, frac) - 6), 5, 3); ctx.fill(); }
+  ctx.strokeStyle = "rgba(13,15,40,.55)"; ctx.lineWidth = 1.6; // quarter ticks
+  for (let i = 1; i < 4; i++) {
+    ctx.beginPath(); ctx.moveTo(x + (w / 4) * i, y + 2); ctx.lineTo(x + (w / 4) * i, y + 15); ctx.stroke();
+  }
+  ctx.strokeStyle = frac > 0.85 ? "#ff8a7a" : "rgba(255,255,255,.5)"; ctx.lineWidth = frac > 0.85 ? 2.6 : 1.4;
   roundRect(ctx, x, y, w, 17, 8); ctx.stroke();
 }
 

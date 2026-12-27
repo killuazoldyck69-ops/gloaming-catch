@@ -4,7 +4,7 @@
 
 import { SPECIES, RARITY_WEIGHT, RARITY_ORDER, SPOTS, UPGRADES,
   quotaForDay, castsForDay } from "./data.js";
-import { drawScene, W, H, WATER_Y } from "./art.js";
+import { drawScene, W, H, WATER_Y, REDUCED_MOTION } from "./art.js";
 import { sfx, setMuted, isMuted } from "./audio.js";
 
 const canvas = document.getElementById("game");
@@ -38,7 +38,8 @@ const g = {
   fly: null, castDepth: 1, biteIn: 0, biteWindow: 0, nibbleIn: 0,
   hooked: null, tension: 0, tensionCap: 100, distance: 0, maxDistance: 1,
   stamina: 1, surge: 0, surgeDir: 1, surgeIn: 3, braceDir: 0, reelTickIn: 0,
-  ambient: [], bubbles: [], particles: [], ripples: [],
+  ambient: [], bubbles: [], particles: [], ripples: [], floaters: [],
+  strainIn: 0, chargeTickIn: 0, hoverSfxIn: 0,
   panel: "log", paused: false, message: "", rodTip: { x: 470, y: 250 },
   lastCatch: null, dayWon: false,
 };
@@ -96,7 +97,27 @@ function makeAmbient() {
 }
 
 function announce(text) { $("sr-status").textContent = text; }
-function setPrompt(html) { $("prompt").innerHTML = html; }
+function popChip(id) {
+  const el = $(id);
+  el.classList.remove("pop"); void el.offsetWidth; el.classList.add("pop");
+}
+function addFloater(x, y, text, color = "#ffd97a", size = 27) {
+  g.floaters.push({ x, y, text, color, size, age: 0, life: 1.5 });
+}
+function sparkle(x, y, n = 16, color = "#ffe066") {
+  if (REDUCED_MOTION) n = Math.ceil(n / 3);
+  for (let i = 0; i < n; i++) {
+    g.particles.push({ x: x + rand(-26, 26), y: y + rand(-18, 18),
+      vx: rand(-60, 60), vy: rand(-130, -25), r: rand(2.2, 4.6),
+      age: 0, life: rand(0.55, 1.05), color, shape: "star", grav: 150 });
+  }
+}
+function setPrompt(html) {
+  const el = $("prompt");
+  if (el.innerHTML === html) return;
+  el.innerHTML = html;
+  el.classList.remove("pop"); void el.offsetWidth; el.classList.add("pop");
+}
 
 function updateHud() {
   $("chip-day").textContent = `🌆 Day ${g.day}`;
@@ -106,6 +127,13 @@ function updateHud() {
   const quota = $("chip-quota");
   quota.textContent = `Quota ${g.dayCoins} / ${g.quota}${g.dayCoins >= g.quota ? " ✓" : ""}`;
   quota.classList.toggle("met", g.dayCoins >= g.quota);
+  quota.style.setProperty("--quota-pct",
+    `${Math.min(100, g.quota ? (g.dayCoins / g.quota) * 100 : 0)}%`);
+  quota.title = `Daily quota: ${g.dayCoins} of ${g.quota} coins`;
+  $("chip-casts").classList.toggle("low",
+    g.castsLeft <= 2 && ["aim", "charging", "waiting", "bite", "reeling"].includes(g.mode));
+  canvas.style.cursor = { aim: "crosshair", charging: "grabbing", waiting: "wait",
+    bite: "pointer", reeling: "grabbing", flying: "default" }[g.mode] || "default";
   $("chip-caught").textContent = `🐟 ${g.caught} caught`;
   $("chip-score").textContent = `Score ${g.score}`;
   const btn = $("btn-action");
@@ -120,8 +148,10 @@ function updateHud() {
 function speciesById(id) { return SPECIES.find((s) => s.id === id); }
 
 function renderPanel() {
-  document.querySelectorAll(".tab").forEach((el) =>
-    el.classList.toggle("active", el.dataset.tab === g.panel));
+  document.querySelectorAll(".tab").forEach((el) => {
+    el.classList.toggle("active", el.dataset.tab === g.panel);
+    el.setAttribute("aria-selected", String(el.dataset.tab === g.panel));
+  });
   const body = $("tab-body");
   if (g.panel === "log") {
     const known = SPECIES.filter((s) => g.almanac[s.id]).length;
@@ -188,6 +218,10 @@ function renderPanel() {
 function showOverlay(html) {
   $("overlay-card").innerHTML = html;
   $("overlay").hidden = false;
+  if (!SHOT) {
+    const first = $("overlay-card").querySelector("button");
+    if (first) first.focus({ preventScroll: true });
+  }
 }
 function hideOverlay() { $("overlay").hidden = true; }
 
@@ -322,6 +356,7 @@ function landBobber() {
 }
 
 function splash(x, y, n) {
+  if (REDUCED_MOTION) n = Math.ceil(n / 3);
   for (let i = 0; i < n; i++) {
     g.particles.push({ x: x + rand(-16, 16), y, vx: rand(-70, 70),
       vy: rand(-190, -60), r: rand(1.6, 3.6), age: 0, life: rand(0.4, 0.8) });
@@ -348,12 +383,14 @@ function hookFish() {
   g.surgeIn = rand(1.6, 2.8);
   g.holding = false;
   splash(g.hooked.x, WATER_Y, 22);
+  sparkle(g.hooked.x, WATER_Y - 24, 12, "#aee6ff");
   setPrompt(`🎣 Hooked! Something ${species.strength >= 4 ? "heavy" : "lively"} is on…<span class="small">Hold Space / mouse to reel · release to ease tension · brace surges with A/D</span>`);
   announce("Hooked a fish. Hold to reel, release to ease tension.");
   sfx.hook(); sfx.splash();
   updateHud();
 }
 
+function rare0(species) { return RARITY_ORDER.indexOf(species.rarity) >= 2; }
 function catchFish() {
   const { species, kg, shiny } = g.hooked;
   const sizeFrac = (kg - species.kg[0]) / (species.kg[1] - species.kg[0]);
@@ -376,6 +413,9 @@ function catchFish() {
   g.hooked.y = WATER_Y - 66;
   g.hooked.leap = 1;
   splash(392, WATER_Y, 30);
+  sparkle(392, WATER_Y - 80, rare0(species) ? 34 : 20, shiny ? "#ffe066" : "#aee6ff");
+  addFloater(430, WATER_Y - 150, `+${value} 🪙`);
+  popChip("chip-coins"); popChip("chip-quota");
   const rare = RARITY_ORDER.indexOf(species.rarity) >= 2;
   sfx.caught(rare);
   setTimeout(() => sfx.coin(), 420);
@@ -432,6 +472,8 @@ function buy(id) {
   g.coins -= price;
   g.upgrades[id] += 1;
   sfx.buy();
+  popChip("chip-coins");
+  sparkle(980, 210, 14, "#ffe066");
   announce(`${u.name} upgraded to level ${g.upgrades[id]}.`);
   save(); updateHud(); renderPanel();
 }
@@ -469,9 +511,24 @@ function release() {
   else if (g.mode === "reeling") g.holding = false;
 }
 
-canvas.addEventListener("pointerdown", (e) => { e.preventDefault(); press(); });
+function canvasPoint(e) {
+  const rect = canvas.getBoundingClientRect();
+  return { x: (e.clientX - rect.left) / rect.width * W,
+           y: (e.clientY - rect.top) / rect.height * H };
+}
+canvas.addEventListener("pointerdown", (e) => {
+  e.preventDefault();
+  const pt = canvasPoint(e);
+  sparkle(pt.x, pt.y, 8, "#fff3da");
+  press();
+});
 window.addEventListener("pointerup", release);
 canvas.addEventListener("pointermove", (e) => {
+  if (["aim", "charging", "reeling"].includes(g.mode) && !REDUCED_MOTION && rng() < 0.4) {
+    const pt = canvasPoint(e);
+    g.particles.push({ x: pt.x, y: pt.y, vx: rand(-14, 14), vy: rand(-34, -8),
+      r: rand(1.4, 2.8), age: 0, life: rand(0.35, 0.7), color: "#ffe9c4", shape: "star", grav: -30 });
+  }
   if (g.mode !== "aim" && g.mode !== "charging") return;
   const rect = canvas.getBoundingClientRect();
   const x = (e.clientX - rect.left) / rect.width;
@@ -488,16 +545,25 @@ $("btn-shop").addEventListener("click", () => { g.panel = "shop"; renderPanel();
 $("btn-log").addEventListener("click", () => { g.panel = "log"; renderPanel(); sfx.click(); });
 $("btn-spot").addEventListener("click", cycleSpot);
 $("btn-mute").addEventListener("click", toggleMute);
-document.querySelectorAll(".tab").forEach((el) =>
-  el.addEventListener("click", () => { g.panel = el.dataset.tab; renderPanel(); sfx.click(); }));
+document.querySelectorAll(".tab").forEach((el) => {
+  el.addEventListener("click", () => { g.panel = el.dataset.tab; renderPanel(); sfx.click(); });
+  el.addEventListener("pointerenter", () => sfx.hover());
+});
+document.querySelectorAll("#bar button").forEach((el) =>
+  el.addEventListener("pointerenter", () => sfx.hover()));
 
 function toggleMute() {
   setMuted(!isMuted());
   $("btn-mute").textContent = isMuted() ? "🔇" : "🔊";
+  $("btn-mute").setAttribute("aria-pressed", String(isMuted()));
+  $("btn-mute").setAttribute("aria-label", isMuted() ? "Unmute sound" : "Mute sound");
+  announce(isMuted() ? "Sound off" : "Sound on");
 }
 
 const keys = new Set();
 window.addEventListener("keydown", (e) => {
+  const onButton = e.target instanceof HTMLElement && e.target.closest("button");
+  if (onButton && (e.code === "Space" || e.code === "Enter")) return; // native activation
   if (e.repeat) { if (e.code === "Space") e.preventDefault(); return; }
   keys.add(e.code);
   if (e.code === "Space") { e.preventDefault(); press(); }
@@ -534,9 +600,10 @@ function update(dt, t) {
   if (rng() < dt * 2.2) g.bubbles.push({ x: rand(380, 1240), y: H - 30, r: rand(1.4, 3.4) });
   g.bubbles = g.bubbles.filter((b) => (b.y -= 26 * dt) > WATER_Y + 8);
   g.particles = g.particles.filter((p) => {
-    p.age += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 520 * dt;
+    p.age += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += (p.grav ?? 520) * dt;
     return p.age < p.life;
   });
+  g.floaters = g.floaters.filter((f) => (f.age += dt) < f.life);
   g.ripples = g.ripples.filter((r) => (r.age += dt) < r.life);
   if (g.paused || SHOT) return;
 
@@ -547,6 +614,10 @@ function update(dt, t) {
     if (keys.has("ArrowDown")) g.rodAngle = Math.max(26, g.rodAngle - 34 * dt);
   }
   if (g.mode === "charging") {
+    g.chargeTickIn -= dt;
+    if (g.chargeTickIn <= 0) { g.chargeTickIn = 0.14; sfx.charge(g.power); }
+    if (g.power > 78 && !REDUCED_MOTION && rng() < dt * 22)
+      sparkle(g.rodTip.x, g.rodTip.y, 1, "#ffb45e");
     g.power += g.powerDir * 92 * dt;
     if (g.power >= 100) { g.power = 100; g.powerDir = -1; }
     if (g.power <= 0) { g.power = 0; g.powerDir = 1; }
@@ -590,7 +661,8 @@ function update(dt, t) {
       g.surgeIn = rand(2.1, 3.6) * (1.25 - g.stamina * 0.45);
       f.leap = rng() < 0.45 ? 0.55 : 0;
       splash(f.x, WATER_Y, 16);
-      sfx.splash();
+      sfx.splash(true);
+      addFloater(f.x, WATER_Y - 96, g.surgeDir > 0 ? "💨 surge ▶" : "◀ surge 💨", "#ffe066", 22);
     }
     const braced = g.surge > 0 && g.braceDir === g.surgeDir;
     if (g.holding) {
@@ -608,6 +680,10 @@ function update(dt, t) {
       g.stamina = Math.min(1, g.stamina + dt * 0.02);
     }
     g.tension = Math.max(0, g.tension);
+    g.strainIn -= dt;
+    if (g.tension > g.tensionCap * 0.8 && g.strainIn <= 0) {
+      g.strainIn = 0.34; sfx.strain(); // audible "ease off!" before the snap
+    }
     if (f.leap > 0) f.leap -= dt;
     const frac = Math.max(0, Math.min(1, g.distance / g.maxDistance));
     f.x = 405 + frac * 760;
@@ -684,6 +760,29 @@ function showcase(kind) {
   updateHud(); renderPanel();
 }
 
+// ---- accessibility wiring + responsive fit ------------------------------
+canvas.setAttribute("tabindex", "0");
+canvas.setAttribute("role", "application");
+$("tabs").setAttribute("role", "tablist");
+document.querySelectorAll(".tab").forEach((el) => el.setAttribute("role", "tab"));
+$("overlay-card").setAttribute("role", "dialog");
+$("overlay-card").setAttribute("aria-modal", "true");
+$("overlay-card").setAttribute("aria-label", "Game message");
+$("btn-mute").setAttribute("aria-pressed", "false");
+// Fit the 1280x800 stage into the window without stretching, and render
+// at device-pixel resolution (capped) so lines stay crisp on retina.
+function fitCanvas() {
+  const scale = Math.min(innerWidth / W, innerHeight / H);
+  const cssW = Math.floor(W * scale), cssH = Math.floor(H * scale);
+  canvas.style.width = cssW + "px";
+  canvas.style.height = cssH + "px";
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  canvas.width = Math.round(cssW * dpr);
+  canvas.height = Math.round(cssH * dpr);
+}
+addEventListener("resize", fitCanvas);
+fitCanvas();
+
 // ---- boot + loop ---------------------------------------------------------
 if (SHOT) showcase(SHOT);
 else {
@@ -697,6 +796,7 @@ function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   update(dt, now / 1000);
+  ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
   drawScene(ctx, g, now / 1000);
   requestAnimationFrame(frame);
 }

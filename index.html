@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Gloaming Catch</title>
+<meta name="description" content="A complete dusk fishing game in your browser: cast into the shallows, mid-water or the deep, hook the bite, and reel against the surge without snapping your line. Twelve species, a tackle shop, three spots and a daily quota — no downloads, works offline from its own files.">
+<meta http-equiv="refresh" content="1; url=game/index.html">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin:0; min-height:100%; }
+  body {
+    font-family: Georgia, "Iowan Old Style", "Times New Roman", serif;
+    color: #f6ecd9; background: #141a33;
+    display: grid; place-items: center; padding: 24px; text-align: center;
+  }
+  body::before {
+    content: ""; position: fixed; inset: 0;
+    background: linear-gradient(180deg, rgba(10,10,28,.35), rgba(10,10,28,.88)),
+      url("screenshots/1-reeling.jpg") center / cover no-repeat;
+    z-index: -1;
+  }
+  main { max-width: 620px; animation: rise .6s cubic-bezier(.2,1.4,.35,1); }
+  .mark { font-size: 58px; filter: drop-shadow(0 10px 22px rgba(0,0,0,.6));
+    animation: bob 2.2s ease-in-out infinite; display: inline-block; }
+  h1 { margin: 8px 0 6px; font-size: clamp(34px, 7vw, 54px); color: #ffe9c4;
+    text-shadow: 0 3px 18px rgba(0,0,0,.7); }
+  p { line-height: 1.55; font-size: 17px; text-shadow: 0 2px 8px rgba(0,0,0,.8); }
+  .tagline { font-style: italic; color: #ffd9a0; margin-top: 0; }
+  a.play {
+    display: inline-block; margin-top: 14px; padding: 14px 38px; border-radius: 999px;
+    font-size: 19px; font-weight: 700; text-decoration: none; color: #33190a;
+    background: linear-gradient(180deg, #ffb45e, #f07f3c); border: 1px solid #ffd9a0;
+    box-shadow: 0 12px 32px rgba(0,0,0,.55);
+    transition: transform .14s ease, filter .14s ease, box-shadow .14s ease;
+    animation: glow 2.6s ease-in-out infinite;
+  }
+  a.play:hover { transform: translateY(-2px) scale(1.03); filter: brightness(1.1); animation: none; }
+  a.play:active { transform: scale(.97); }
+  a.play:focus-visible { outline: 3px solid #ffe066; outline-offset: 3px; }
+  .small { font-size: 13.5px; opacity: .85; }
+  @keyframes rise { from { opacity: 0; transform: translateY(22px) scale(.96); } }
+  @keyframes bob { 50% { transform: translateY(-9px) rotate(-4deg); } }
+  @keyframes glow { 50% { box-shadow: 0 12px 32px rgba(0,0,0,.55), 0 0 26px rgba(255,180,94,.55); } }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important;
+      animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  }
+</style>
+<script>
+  // GitHub Pages serves this root file; the game itself lives in game/.
+  // Forward immediately (preserving ?shot=… / #hash), with the splash
+  // below as a no-JS / slow-network fallback.
+  location.replace("game/index.html" + location.search + location.hash);
+</script>
+</head>
+<body>
+<main>
+  <div class="mark" aria-hidden="true">🎣</div>
+  <h1>The Gloaming Catch</h1>
+  <p class="tagline">One lake, one lantern, the last light of the day.</p>
+  <p>A complete dusk fishing game in your browser: cast into the shallows, mid-water or the deep, hook the bite, and reel against the surge without snapping your line. Twelve species, a tackle shop, three spots and a daily quota — no downloads, works offline from its own files.</p>
+  <a class="play" href="game/index.html">▶ Play now</a>
+  <p class="small">Taking you to the game… if nothing happens, tap Play.</p>
+</main>
+</body>
+</html>

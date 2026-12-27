@@ -21,6 +21,39 @@ reel clicks, catch fanfare), keyboard + mouse play, pause/mute, and a
 local save. No libraries, no network requests — plain HTML, CSS and ES
 modules under `game/`.
 
+## Screenshots
+
+| Reeling against the surge | The catch |
+| --- | --- |
+| ![Reeling in a Lantern Koi at dusk](screenshots/1-reeling.jpg) | ![Catch card for a trophy Aurora Salmon](screenshots/2-catch.jpg) |
+| **Tackle shop** | **Night water at Deepwater Pier** |
+| ![Tackle shop upgrades over the lake](screenshots/3-shop.jpg) | ![Fighting The Gloaming King under the moon](screenshots/4-night.jpg) |
+
+## Polish pass
+
+Rich feedback on every interaction, still fully self-contained (no
+libraries, no network, no asset files): pointer-trail sparkles and press
+bursts, catch confetti with floating `+coins` text, surge callouts, a
+reddening danger vignette plus an audible line-strain warning before the
+snap, charging pitch ticks, mist bands, caustics, depth-zone tints so aim
+reads at a glance, pulsing cast target and bobber glow, HUD chips that pop
+on change with a quota progress fill and low-casts warning, hover/press/
+focus states on every control, and layered synthesized sound through a
+master compressor with a quiet lake ambience (lapping water, crickets).
+The 1280×800 stage now letterbox-fits any window without stretching and
+renders at device-pixel resolution. Accessibility: visible focus rings,
+ARIA tabs/dialog/live announcements, mute `aria-pressed`, Space/Enter left
+to focused buttons, and `prefers-reduced-motion` freezes ambient
+animation and thins particles. Rules, species, prices and quotas are
+unchanged.
+
+## Play on GitHub Pages
+
+The repo root `index.html` is a splash that forwards to
+[`game/index.html`](game/index.html) (relative path, query/hash preserved),
+so enabling GitHub Pages on the repo root makes the game playable at the
+Pages URL. The `game/` folder itself is untouched by the redirect.
+
 ## Run it
 
 ```sh
